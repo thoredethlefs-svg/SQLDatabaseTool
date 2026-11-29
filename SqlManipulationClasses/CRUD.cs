@@ -16,9 +16,9 @@ namespace SqlManipulationClasses
         //Read all table names from the database
         public List<(string Schema, string TableName)> readAllTableNames()
             {
-            /*declaring a new variable that will hold the a refference to sqlConnectionReturnedValue object of type SqlConnection 
-			 *assign it the value returned by the CreateConnection method of the connection object
-			 */
+            /* Declare a new variable that will hold a reference to a sqlConnectionReturnedValue object of type SqlConnection.
+				 * Assign it the value returned by the CreateConnection method of the connection object.
+				 */
             using SqlConnection sqlConnectionReturnedValue = connection.CreateConnection();
             string query = @"
 						   SELECT TABLE_SCHEMA, TABLE_NAME
@@ -31,7 +31,7 @@ namespace SqlManipulationClasses
             using SqlCommand command = new SqlCommand(query, sqlConnectionReturnedValue);
             sqlConnectionReturnedValue.Open();
 
-            //using SqlDataReader, the MS type, to create an object of it called reader that contains a refference to what command returns
+            // Using SqlDataReader, the MS type, create a reader object that contains a reference to what the command returns.
             using SqlDataReader reader = command.ExecuteReader();
 
             //create a new list object containing strings by the name tableNames inside readAllTableNames
@@ -120,8 +120,8 @@ namespace SqlManipulationClasses
 
 
         //Insert SQL query
-        //dictonary allows to refference by key (so by an associated value) not by index, like in a list,
-        //so it is more flexible and allows to refference by name, not by index
+        // A dictionary allows references by key (an associated value), rather than by index like a list,
+        // so it is more flexible and allows references by name instead of by index.
         //object? allows to have null values, so it is more flexible and allows to have null values in the dictionary
         public int insertInto(string Schema, string TableName, Dictionary<string, object?> values)
             {
@@ -158,6 +158,10 @@ namespace SqlManipulationClasses
 
             string schema = Schema.Replace("]", "]]");
             string tableName = TableName.Replace("]", "]]");
+            // Select() goes through each column name, escapes any ] by replacing it with ]],
+            // and surrounds the name with [ ]. string.Join() then combines all column
+            // names into one comma separated string for the SQL INSERT statement.
+            // c is just a placeholder name for each column name in the list. it could also jsut be called columnName.
             string columnListEscaped = string.Join(", ", columnNames.Select(c => $"[{c.Replace("]", "]]")}]"));
 
             string query = $@"
@@ -172,10 +176,10 @@ namespace SqlManipulationClasses
 
             for (int i = 0; i < parameterNames.Count; i++)
                 {
-                //?? = Use the actual value if one exists. Otherwise, use DBNull.Value, it replaces an if else statment, it is a null coalescing operator,
-                //check if the value is null, if it is not null use the actual value, if it is null use DBNull.Value
+                // ?? uses the actual value if it exists; otherwise, it uses DBNull.Value. It replaces an if-else statement and is a null-coalescing operator.
+                // Check whether the value is null. If it is not null, use the actual value; if it is null, use DBNull.Value.
                 command.Parameters.AddWithValue(parameterNames[i], columnValues[i] ?? DBNull.Value);
-                //DBnull.Value is used to make sure that if a value is NULL the batabase understands it in SQL, because SQL does not understand C# null, it needs DBNull.Value to understand it
+                // DBNull.Value ensures that if a value is NULL, the database understands it in SQL because SQL does not understand C# null.
                 }
 
             sqlConnectionReturnedValue.Open();
@@ -183,6 +187,133 @@ namespace SqlManipulationClasses
             int affectedRows = command.ExecuteNonQuery();
             return affectedRows;
 
+
+            }
+
+        //Update SQL query
+
+        public int update(string Schema, string TableName, Dictionary<string, object?> values, Dictionary<string, object?> whereConditions)
+            {
+            if (values.Count == 0)
+                {
+                throw new ArgumentException("No values provided for updating.");
+                }
+            if (whereConditions.Count == 0)
+                {
+                throw new ArgumentException("No WHERE values are provided.");
+                }
+
+            // Retrieve the column names that actually exist in the selected SQL Server table.
+            // readAllColumnNames() also checks whether the specified Schema and TableName exist.
+            // Therefore, we do not need to repeat the schema and table validation in this method.
+            List<string> validColumns = readAllColumnNames(Schema, TableName);
+
+            List<object?> setValues = new List<object?>(values.Values);
+            List<object?> whereValues = new List<object?>(whereConditions.Values);
+
+            List<string> setColumns = new List<string>();
+            List<string> whereColumns = new List<string>();
+
+            // Check whether each column name supplied in the values dictionary exists in the selected table.
+            foreach (string columnName in values.Keys)
+                {
+                // If a supplied column name is not found in validColumns, throw an exception identifying the invalid column and table.
+                if (!validColumns.Contains(columnName))
+                    {
+                    throw new ArgumentException($"Column name '{columnName}' not valid for table '{TableName}'.");
+                    }
+                }
+
+            // Perform the same column-name validation for the whereConditions dictionary, which identifies the records to update.
+            foreach (string columnName in whereConditions.Keys)
+                {
+                if (!validColumns.Contains(columnName))
+                    {
+                    throw new ArgumentException($"Column name '{columnName}' not valid for table '{TableName}'.");
+                    }
+                }
+
+            string schema = Schema.Replace("]", "]]");
+            string tableName = TableName.Replace("]", "]]");
+
+            foreach (string columnName in values.Keys)
+                {
+                // Replaces any ] inside the column name with ]] so SQL Server
+                // treats it as part of the name instead of the end of the identifier.
+                string escapedColumnName = columnName.Replace("]", "]]");
+                // Creates a parameter name using string interpolation ($).
+                // @set is the parameter prefix, and setColumns.Count provides its number.
+                // Each iteration generates a new name: @set0, @set1, @set2, etc.
+                string parameterName = $"@set{setColumns.Count}";
+                // Adds the escaped column name and its SQL parameter name
+                // as one string in setColumns, e.g. "[CustomerName] = @set0".
+                setColumns.Add($"[{escapedColumnName}] = {parameterName}");
+                }
+
+            foreach (string columnName in whereConditions.Keys)
+                {
+                string escapedColumnName = columnName.Replace("]", "]]");
+
+                if (whereConditions[columnName] is null)
+                    {
+                    whereColumns.Add($"[{escapedColumnName}] IS NULL");
+                    }
+                else
+                    {
+                    string parameterName = $"@where{whereColumns.Count}";
+                    whereColumns.Add($"[{escapedColumnName}] = {parameterName}");
+                    }
+                }
+
+            //.Join() checks how many strings have been addded to the list,
+            // and joins them with a comma or an AND respectively,
+            // to create a single string for the SQL query
+            string setClause = string.Join(", ", setColumns);
+            string whereClause = string.Join(" AND ", whereColumns);
+
+            string query = $@"
+							UPDATE [{schema}].[{tableName}]
+							SET {setClause}
+							WHERE {whereClause}
+                            ;"
+                            ;
+            //this generates
+            //UPDATE [dbo].[Customers]
+            //SET[CustomerName] = @set0
+            //WHERE[CustomerID] = @where0;
+
+            using SqlConnection sqlConnectionReturnedValue = connection.CreateConnection();
+            using SqlCommand command = new SqlCommand(query, sqlConnectionReturnedValue);
+
+            string parameter;
+
+            for (int i = 0; i < setColumns.Count; i++)
+                {
+                command.Parameters.AddWithValue(parameter = $"@set{i}", setValues[i] ?? DBNull.Value);
+                }
+
+            for (int i = 0; i < whereColumns.Count; i++)
+                {
+                if (whereValues[i] is not null)
+                    {
+                    command.Parameters.AddWithValue(parameter = $"@where{i}", whereValues[i]);
+                    }
+                }
+
+            sqlConnectionReturnedValue.Open();
+
+            int affectedRows = command.ExecuteNonQuery();
+            return affectedRows;
+            }
+
+        //Delete SQL query
+
+        public int delete(string Schema, string TableName, Dictionary<string, object?> whereConditions)
+            {
+            List<string> validColumns = readAllColumnNames(Schema, TableName);
+
             }
         }
     }
+
+
