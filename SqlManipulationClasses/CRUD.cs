@@ -310,7 +310,69 @@ namespace SqlManipulationClasses
 
         public int delete(string Schema, string TableName, Dictionary<string, object?> whereConditions)
             {
+
+            if (whereConditions.Count == 0)
+                {
+                throw new ArgumentException("No WHERE values are provided, query Rejected.");
+                }
+
             List<string> validColumns = readAllColumnNames(Schema, TableName);
+
+            List<object?> whereValues = new List<object?>(whereConditions.Values);
+            List<string> whereColumns = new List<string>();
+
+            foreach (string columnName in whereConditions.Keys)
+                {
+                if (!validColumns.Contains(columnName))
+                    {
+                    throw new ArgumentException($"Column name '{columnName}' not valid for table '{TableName}'.");
+                    }
+                }
+
+            string schema = Schema.Replace("]", "]]");
+            string tableName = TableName.Replace("]", "]]");
+
+            foreach (string columnName in whereConditions.Keys)
+                {
+                string escapedColumnName = columnName.Replace("]", "]]");
+
+                if (whereConditions[columnName] is null)
+                    {
+                    whereColumns.Add($"[{escapedColumnName}] IS NULL");
+                    }
+                else
+                    {
+                    string parameterName = $"@where{whereColumns.Count}";
+                    whereColumns.Add($"[{escapedColumnName}] = {parameterName}");
+                    }
+                }
+
+            string whereClause = string.Join(" AND ", whereColumns);
+
+            string query = $@"
+							DELETE FROM [{schema}].[{tableName}]
+							WHERE {whereClause}
+                            ;"
+                            ;
+
+            using SqlConnection sqlConnectionReturnedValue = connection.CreateConnection();
+            using SqlCommand command = new SqlCommand(query, sqlConnectionReturnedValue);
+
+            string parameter;
+
+            for (int i = 0; i < whereColumns.Count; i++)
+                {
+                if (whereValues[i] is not null)
+                    {
+                    command.Parameters.AddWithValue(parameter = $"@where{i}", whereValues[i]);
+                    }
+                }
+
+
+            sqlConnectionReturnedValue.Open();
+
+            int affectedRows = command.ExecuteNonQuery();
+            return affectedRows;
 
             }
         }
