@@ -118,8 +118,11 @@ namespace SqlManipulationClasses
             return tableData;
             }
 
+        //Create Table SQL Query
+        //public int createTable()
 
         //Insert SQL query
+
         // A dictionary allows references by key (an associated value), rather than by index like a list,
         // so it is more flexible and allows references by name instead of by index.
         //object? allows to have null values, so it is more flexible and allows to have null values in the dictionary
