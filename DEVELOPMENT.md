@@ -178,4 +178,15 @@ Maintain the agreed order: finish CRUD (including UPDATE and DELETE), create the
 
 ---
 
+## 2026-12-01
+
+### Schema-aware updates and deletes on `main`
+
+- `update()` accepts separate dictionaries for column assignments and row filters. It rejects an empty dictionary for either, validates both sets of columns against the table metadata, and parameterizes the new values. A null assignment is sent as `DBNull.Value`. [UPDATE source commit](https://github.com/thoredethlefs-svg/SQLDatabaseTool/commit/ffdb0447d7c8485767ece0fe47b14cf70b830280)
+- `delete()` requires at least one filter and validates the filter columns against the same table metadata. Both methods quote identifiers, combine filters with `AND`, use `IS NULL` for null filter values, bind other filter values as parameters, and return the affected-row count from `ExecuteNonQuery()`. [DELETE source commit](https://github.com/thoredethlefs-svg/SQLDatabaseTool/commit/443aa900280c62b229520743edeaeafc857d80e1)
+
+The [reviewed `CRUD.cs`](https://github.com/thoredethlefs-svg/SQLDatabaseTool/blob/10c5dc4817e508147d365ef5b0613d39c8b8d20a/SqlManipulationClasses/CRUD.cs) contains both implementations. Table creation is still a commented placeholder. Compilation and live SQL Server behavior were outside this source review.
+
+Reviewed through [`10c5dc4817e508147d365ef5b0613d39c8b8d20a`](https://github.com/thoredethlefs-svg/SQLDatabaseTool/commit/10c5dc4817e508147d365ef5b0613d39c8b8d20a).
+
 Add a dated entry when a milestone is reviewed or pushed. Include the GitHub commit for pushed work and record any local changes and database test results at that point.
